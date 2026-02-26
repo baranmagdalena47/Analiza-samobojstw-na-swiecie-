@@ -1,0 +1,550 @@
+---
+title: "projekt"
+format: html
+editor: visual
+---
+
+## Zbiór danych
+
+```{r, message=FALSE, warning=FALSE}
+library(rio)
+library(dplyr)
+library(tidyverse)
+library(knitr)
+library(ggplot2)
+library(car)
+
+zbior <- read.csv("combined_processed_data.csv")
+head(zbior)
+
+```
+
+## Czyszczenie danych
+
+```{r}
+
+dane <- zbior %>% 
+  select(-X0.Year, -X1.4.Years, -Unknown.Age)
+names(dane) <- c("Kontynent", "Kraj", "Rok samobójstwa", "Płeć", "5-9", "10-14","15-19","20-24", "25-29", "30-34","35-39", "40-44","45-49", "50-54","55-59", "60-64", "65-69","70-74","75-79", "80-84", "85+", "Liczba Samobójstw w danym roku", "Procent samobójstw na liczbę zgonów", "Współczynnik zgonów na 100 000 ludności")
+
+dane <- dane %>% 
+  filter(Płeć != "Unknown")
+
+dane <- dane %>%
+  mutate(Kraj = case_when(
+    Kraj == "T?rkiye" ~ "Turkey",       
+    Kraj == "R?union" ~ "Reunion",    
+    TRUE ~ Kraj))  
+
+head(dane)
+```
+
+## Opis zbioru danych
+
+Zbiór danych został pobrany ze strony **Kaggle** i zawiera **9538 obserwacji** oraz **24 zmienne**. Dane opisują liczbę samobójstw w różnych krajach świata z podziałem na:
+
+Zmienne opisowe:
+
+1.  Kontynent
+2.  Kraj
+3.  Rok popełnienia samobójstwa
+4.  Płeć
+
+Zmienne liczbowe:
+
+1.  17 kolumn przestawiających liczbę samobójstw w poszczególnych grupach wiekowych - od 5 lat do 85+, z podziałem co 4 lata
+
+Zmienne podsumowujące:
+
+1.  Liczba samobójstw w danym roku
+2.  Procent samobójstw na liczbę zgonów
+3.  Współczynnik zgonów na 100 000 ludności.
+
+### Czyszczenie danych
+
+W zbiorze danych nie mamy żadnych braków. W ramach przygotowania danych:
+
+-   usunięto zbędne kolumny techniczne,
+
+-   nadano bardziej czytelne nazwy zmiennym,
+
+-   sprawdzono brakujące wartości (nie wykryto istotnych braków),
+
+-   zachowano tylko kolumny potrzebne do dalszej analizy.
+
+## Cel projektu
+
+**Celem projektu** jest analiza danych dotyczących samobójstw w różnych krajach i regionach świata w celu zidentyfikowania wzorców demograficznych oraz trendów czasowych. Projekt ma na celu zrozumienie zależności między wiekiem, płcią, lokalizacją geograficzną a wskaźnikami samobójstw, co może przyczynić się do lepszego poznania czynników ryzyka.
+
+# Przegląd danych
+
+# Hipoteza 1
+
+Wskaźnik samobójstw wśród mężczyzn jest istotnie wyższy niż wśród kobiet we wszystkich analizowanych krajach
+
+WHO wskazuje na wyższy odsetek samobójstw wśród mężczyzn globalnie.
+
+W tej hipotezie będziemy badać różnicę w zmiennej "Współczynnik zgonów na 100 000 ludności"
+
+## Średnie wskaźniki dla płci
+
+```{r}
+ 
+dane %>%
+  group_by(Płeć) %>%
+  summarise(
+    Średni_współczynnik = mean(`Współczynnik zgonów na 100 000 ludności`, na.rm = TRUE)
+  )
+
+```
+
+W analizie średnich wartości wskaźnika samobójstw na 100 000 mieszkańców zaobserwowano wyraźne różnice między płciami:
+
+-   **Mężczyźni:** średni współczynnik wyniósł **19.88**, co stanowi wartość ponad **trzykrotnie wyższą** niż u kobiet.
+
+-   **Kobiety:** średni współczynnik wyniósł **5.82**, co potwierdza niższe ryzyko samobójstw w tej grupie
+
+Różnica pomiędzy płciami jest **bardzo duża i wyraźnie widoczna**, co sugeruje, że mężczyźni są grupą znacznie bardziej narażoną na popełnienie samobójstwa.
+
+Zgodne z raportami WHO - mężczyźni stanowią globalnie ok. 75% wszystkich samobójstw.
+
+## Wykres gęstościporównujący płcie
+
+```{r}
+ggplot(dane, aes(x = `Współczynnik zgonów na 100 000 ludności`, fill = Płeć)) +
+  geom_density(alpha = 0.4) +
+  theme_minimal() +
+  labs(title = "Rozkład współczynnika samobójstw według płci",
+       x = "Współczynnik na 100 000 mieszkańców",
+       fill = "Płeć")
+
+
+```
+
+## Testy założeń testu t-Studenta
+
+```{r}
+# normalność (Shapiro)
+shapiro_male   <- shapiro.test(dane$`Współczynnik zgonów na 100 000 ludności`[dane$Płeć == "Male"])
+shapiro_female <- shapiro.test(dane$`Współczynnik zgonów na 100 000 ludności`[dane$Płeć == "Female"])
+
+# równość wariancji (Levene)
+
+levene <- leveneTest(`Współczynnik zgonów na 100 000 ludności` ~ Płeć, data = dane)
+
+shapiro_male
+shapiro_female
+levene
+
+```
+
+Test Test Shapiro-Wilka wykazał brak normalności rozkładów zarówno u mężczyzn, jak i kobiet (p \< 0.001). Test Levene’a potwierdził istotną różnicę wariancji pomiędzy grupami (p \< 0.001).
+
+Ze względu na dużą liczebność próby oraz nierówność wariancji zastosowano Welch’s t-test, który jest odporny na naruszenie tych założeń. Uzyskane wyniki można więc uznać za wiarygodne.statystyczny t- test
+
+```{r}
+t.test(`Współczynnik zgonów na 100 000 ludności` ~ `Płeć`, data = dane)
+
+```
+
+Otrzymana p wartość jest znacznie mniejsza od każdego sensownie przyjętego poziomu istotniości co oznacza, że różnica pomiędzy płciami jest statystycznie istotna.
+
+## Model regresji liniowej
+
+```{r}
+model1 <- lm(`Współczynnik zgonów na 100 000 ludności` ~ Płeć , data=dane)
+summary(model1)
+
+```
+
+Model regresji potwierdza istotny wpływ płci na poziom współczynnika samobójstw (p \< 0.001).\
+
+Różnica między płciami utrzymuje się również po uwzględnieniu wariancji wewnątrzgrupowej.
+
+## Kraje w których wskaźnik samobójstw mężczyzn jest najwyższy
+
+```{r}
+
+top10_mezczyzni <- dane %>%
+  filter(Płeć == "Male") %>%                       # tylko mężczyźni
+  group_by(Kraj) %>%                               # grupowanie po kraju
+  summarise(sredni_wsp = mean(`Współczynnik zgonów na 100 000 ludności`, na.rm = TRUE)) %>%
+  arrange(desc(sredni_wsp)) %>%                   # sortowanie malejąco
+  slice_head(n = 10)                              # wybór top 10
+
+top10_mezczyzni
+
+```
+
+Najwyższy wskaźnik samobójstw wśród mężczyzn występuje głównie w krajach Europy Wschodniej, takich jak Węgry, Litwa czy Rosja, gdzie wartości przekraczają 50 samobójstw na 100 000 mieszkańców. W zestawieniu pojawiają się również kraje azjatyckie, jak Kazachstan i Sri Lanka, co pokazuje, że problem nie ogranicza się tylko do Europy. Różnica między krajem o najwyższym wskaźniku a tym na 10. miejscu wynosi około 20 punktów, co świadczy o dużym zróżnicowaniu między państwami. Wyniki te sugerują potrzebę skoncentrowanych działań prewencyjnych, szczególnie skierowanych do mężczyzn w regionach o najwyższych wskaźnikach.
+
+## Kraje w których wskaźnik samobójstw kobiet jest najwyższy
+
+```{r}
+
+top10_kobiety <- dane %>%
+  filter(Płeć == "Female") %>%                       # tylko mężczyźni
+  group_by(Kraj) %>%                               # grupowanie po kraju
+  summarise(sredni_wsp = mean(`Współczynnik zgonów na 100 000 ludności`, na.rm = TRUE)) %>%
+  arrange(desc(sredni_wsp)) %>%                   # sortowanie malejąco
+  slice_head(n = 10)                              # wybór top 10
+
+top10_kobiety
+
+```
+
+Najwyższy wskaźnik samobójstw wśród kobiet występuje w różnych regionach świata, obejmując zarówno Europę (Litwa, Słowenia, Łotwa, Austria, Węgry, Dania), jak i Azję (Japonia, Hongkong, Chiny, Korea Południowa, Singapur). Wskaźniki samobójstw kobiet są niższe niż u mężczyzn, ale w niektórych krajach azjatyckich (np. Japonia, Korea Południowa, Hongkong) osiągają stosunkowo wysokie wartości, co wskazuje na specyficzne czynniki kulturowe, społeczne lub ekonomiczne wpływające na kobiety.
+
+W przeciwieństwie do mężczyzn, kraje o wysokich wskaźnikach samobójstw kobiet są bardziej rozproszone geograficznie, co sugeruje, że ryzyko nie jest skoncentrowane w jednym regionie, lecz może wynikać z lokalnych uwarunkowań społeczno-kulturowych.
+
+## Podział na kontynenty
+
+```{r}
+różnica_kontynent <- dane %>%
+  group_by(Kontynent, Płeć) %>%
+  summarise(mean_rate = mean(`Współczynnik zgonów na 100 000 ludności`, na.rm=TRUE)) %>%
+  pivot_wider(names_from=Płeć, values_from=mean_rate) %>%
+  mutate(różnica = Male - Female) %>%
+  arrange(desc(różnica))
+  
+różnica_kontynent
+
+
+```
+
+#### Wnioski końcowe
+
+Wskaźnik samobójstw wśród mężczyzn jest istotnie wyższy niż wśród kobiet.
+
+Przeprowadzona analiza jednoznacznie potwierdza postawioną hipotezę badawczą. Zarówno statystyki opisowe, jak i testy statystyczne wskazują na wyraźnie wyższy poziom wskaźnika samobójstw wśród mężczyzn w porównaniu z kobietami.
+
+# Hipoteza 2
+
+Najwyższy wskaźnik samobójstw występuje w grupie wiekowej 45-54 niezależnie od kraju.
+
+W wielu krajach najwyższe ryzyko obserwuje się w średnim wieku, szczególnie u mężczyzn.
+
+Dla wygody zbadania hipotezy łączymy po dwie grupy wiekowe w jedną.
+
+## Średnie wskaźniki samobójstw dla każdej grupy wiekowej.
+
+```{r}
+# Tworzymy średnie globalne wskaźniki samobójstw dla grup wiekowych
+wskaznik_wiek <- dane %>%
+  summarise(
+    `5-14` = mean(`5-9` + `10-14`, na.rm = TRUE),
+    `15-24` = mean(`15-19` + `20-24`, na.rm = TRUE),
+    `25-34` = mean(`25-29` + `30-34`, na.rm = TRUE),
+    `35-44` = mean(`35-39` + `40-44`, na.rm = TRUE),
+    `45-54` = mean(`45-49` + `50-54`, na.rm = TRUE),
+    `55-64` = mean(`55-59` + `60-64`, na.rm = TRUE),
+    `65-74` = mean(`65-69`+`70-74`, na.rm= TRUE),
+    `75-84` = mean(`75-79`+`80-84`, na.rm=TRUE),
+    `85+` = mean(`85+`, na.rm=TRUE)
+  ) %>%
+  pivot_longer(cols = everything(),
+               names_to = "Grupa_wiekowa",
+               values_to = "Średni_wskaźnik") %>%
+  arrange(desc(Średni_wskaźnik))
+
+```
+
+```{r}
+ggplot(wskaznik_wiek, aes(x = reorder(Grupa_wiekowa, Średni_wskaźnik), 
+                          y = Średni_wskaźnik, fill = Grupa_wiekowa)) +
+  geom_bar(stat = "identity") +
+  coord_flip() +
+  labs(title = "Średnie globalne wskaźniki samobójstw według grup wiekowych",
+       x = "Grupa wiekowa",
+       y = "Średni wskaźnik samobójstw") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+```
+
+Wskaźnik samobójstw dla grupy wiekowej 45-54 jest najwyższy globalnie.
+
+### Test ANOVA - czy grupy wiekowe różnią się istotnie?
+
+```{r}
+dane_wiek <- dane %>%
+  mutate(
+    Grupa = case_when(
+      `5-9` + `10-14`   > 0 ~ "5-14",
+      `15-19` + `20-24` > 0 ~ "15-24",
+      `25-29` + `30-34` > 0 ~ "25-34",
+      `35-39` + `40-44` > 0 ~ "35-44",
+      `45-49` + `50-54` > 0 ~ "45-54",
+      `55-59` + `60-64` > 0 ~ "55-64",
+      `65-69`+`70-74` > 0 ~ "65-74",
+      `75-79`+ `80-84` > 0 ~"75-84",
+      `85+` > 0 ~ "85+",
+      
+      TRUE ~ NA
+    ),
+    Wiek_wsk = (`5-9` + `10-14` + `15-19` + `20-24` + `25-29` + `30-34` +
+                `35-39` + `40-44` + `45-49` + `50-54` +
+                `55-59` + `60-64` + `65-69` + `70-74` +`75-79`+`80-84`+`85+`) / 9
+  ) %>%
+  drop_na(Grupa)
+
+# Test ANOVA
+anova_model <- aov(Wiek_wsk ~ Grupa, data = dane_wiek)
+summary(anova_model)
+
+```
+
+Ponieważ w wynikach otrzymaliśmy p value mniejsze od każdego sensownego poziomu istotności to oznacza, że grupa wiekowa wpływa istotnie na poziom samobójstw.
+
+### Test post-hoc -które grupy różnią się najbardziej?
+
+```{r}
+TukeyHSD(anova_model)
+
+```
+
+Test post-hoc Tukeya przeprowadzony po analizie wariancji (ANOVA) wykazał, że jedynie grupa wiekowa 5-14 różni się istotnie statystycznie od pozostałych przedziałów wiekowych (p \< 0.01).
+
+Wszystkie pozostałe porównania - w tym między grupami 45-54 a innymi grupami - nie wykazały różnic statystycznie istotnych.
+
+## Sprawdzenie średniego wskaźnika osobno dla każdego kraju.
+
+```{r}
+options(scipen = 999)
+wyniki_kraje <- dane %>%
+  group_by(Kraj) %>%
+  summarise(
+    `5-14` = mean(`5-9` + `10-14`, na.rm = TRUE),
+    `15-24` = mean(`15-19` + `20-24`, na.rm = TRUE),
+    `25-34` = mean(`25-29` + `30-34`, na.rm = TRUE),
+    `35-44` = mean(`35-39` + `40-44`, na.rm = TRUE),
+    `45-54` = mean(`45-49` + `50-54`, na.rm = TRUE),
+    `55-64` = mean(`55-59` + `60-64`, na.rm = TRUE)
+  ) %>%
+  mutate(across(where(is.numeric),
+                ~ round(., 2))) 
+wyniki_kraje2 <- wyniki_kraje %>%
+  mutate(
+    max_group = colnames(.[2:7])[max.col(.[2:7], ties.method = "first")]
+  )
+```
+
+## Sprawdzenie, w ilu krajach grupa wiekowa 45-54 ma najwyższy wskaźnik.
+
+```{r}
+table(wyniki_kraje2$max_group) %>% sort(decreasing = TRUE)
+
+```
+
+### Ktore kraje maja najwyzszy 25-34 a ktore maja najwyzszy 45-54
+
+```{r}
+kraje_25_34 <- wyniki_kraje2 %>%
+  filter(max_group == "25-34") %>%
+  select(Kraj, max_group)
+
+kraje_25_34$Kraj
+
+```
+
+## Lista krajów, gdzie 45-54 jest najwyższa
+
+```{r}
+kraje_45_54 <- wyniki_kraje2 %>%
+  filter(max_group == "45-54") %>%
+  select(Kraj, max_group)
+
+kraje_45_54$Kraj
+
+```
+
+# Hipoteza 3
+
+Współczynnik samobójstw na 100 000 mieszkańców zmienia się istotnie w czasie, przy czym trend różni się pomiędzy kontynentami.
+
+## Średnia wartość współczynnika samobójstw dla danego kontynentu w danym roku
+
+Dane zostały zagregowane do poziomu kontynent-rok, obliczając średni współczynnik samobójstw:
+
+```{r}
+trend_kontynent <- dane %>%
+  group_by(Kontynent, `Rok samobójstwa`) %>%
+  summarise(
+    sredni_wsp = mean(`Współczynnik zgonów na 100 000 ludności`, na.rm = TRUE),
+    n_obs = n()
+  ) %>%
+  ungroup()
+
+trend_kontynent
+
+```
+
+## Wykres zmian średniego współczynnika samobójstw
+
+```{r}
+ggplot(trend_kontynent,
+       aes(x = `Rok samobójstwa`,
+           y = sredni_wsp,
+           color = Kontynent)) +
+  geom_line(size = 1) +
+  geom_point(aes(size = n_obs), alpha = 0.7) +
+  theme_minimal() +
+  labs(
+    title = "Średni współczynnik samobójstw na 100 000 ludności według kontynentów",
+    x = "Rok",
+    y = "Średni współczynnik",
+    color = "Kontynent",
+    size = "Liczba obserwacji"
+  ) +
+  theme(legend.position = "bottom")
+
+```
+
+**Analiza powyższego wykreu:**
+
+-   Widoczne są istotne różnice poziomu współczynnika samobójstw pomiędzy kontynentami w całym analizowanym okresie.
+
+-   Europa charakteryzuje się wzrostem wartości współczynnika do końca lat 80., a następnie wyraźnym spadkiem po 1990 roku.
+
+-   Azja wykazuje wysokie wartości w pierwszych dekadach oraz systematyczny trend spadkowy w długim okresie.
+
+-   Afryka utrzymuje najniższy poziom współczynnika, z niewielkimi wahaniami w czasie.
+
+-   Ameryka Północna, Ameryka Środkowa i Południowa oraz Oceania wykazują umiarkowane poziomy i względnie stabilne trendy.
+
+Współczynnik samobójstw zmienia się w czasie, a przebieg tych zmian istotnie różni się pomiędzy kontynentami, co wizualnie potwierdza założenia Hipotezy 3.
+
+## Wizualizacja interakcji
+
+```{r}
+ggplot(trend_kontynent,
+       aes(x = `Rok samobójstwa`,
+           y = sredni_wsp,
+           color = Kontynent)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", se = FALSE, size = 1) +
+  theme_minimal() +
+  labs(
+    title = "Liniowe trendy współczynnika samobójstw według kontynentów",
+    x = "Rok",
+    y = "Średni współczynnik"
+  )
+
+```
+
+-   Linie regresji mają różne nachylenia
+-   Trend czasowy nie jest uniwersalny dla wszystkich kontynentów
+
+## Wykres zmian rocznych
+
+```{r}
+trend_kontynent %>%
+  group_by(Kontynent) %>%
+  arrange(`Rok samobójstwa`) %>%
+  mutate(zmiana = sredni_wsp - lag(sredni_wsp)) %>%
+  ggplot(aes(x = `Rok samobójstwa`, y = zmiana, color = Kontynent)) +
+  geom_line() +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  theme_minimal() +
+  labs(
+    title = "Roczne zmiany współczynnika samobójstw",
+    y = "Zmiana rok do roku"
+  )
+```
+
+Powyższy wykres obrazuje dynamikę zmian współczynnika samobójstw w ujęciu rok do roku, pokazując różnicę między wartością wskaźnika w bieżącym a poprzednim roku dla poszczególnych kontynentów.
+
+**Wnioski z powyższego wykresu:**
+
+-   We wszystkich kontynentach występują wyraźne wahania rocznych zmian współczynnika samobójstw, szczególnie w pierwszych dekadach analizowanego okresu.
+
+-   Największa zmienność krótkookresowa widoczna jest w Azji i Afryce, co może wynikać z niestabilności społeczno-ekonomicznej.
+
+-   Od 2000 r. obserwuje się stopniową stabilizację zmian rok do roku, a amplituda wahań wyraźnie maleje.
+
+-   Brak jednolitego kierunku zmian w krótkim okresie wskazuje, że analiza trendów długookresowych jest bardziej adekwatna niż ocena pojedynczych zmian rocznych.
+
+## Korea Południowa - trend odwrotny do kontynentu
+
+```{r}
+korea_trend <- dane %>%
+  filter(Kraj == "Republic of Korea") %>%
+  group_by(`Rok samobójstwa`) %>%
+  summarise(sredni_wsp = mean(`Współczynnik zgonów na 100 000 ludności`, na.rm = TRUE))
+
+ggplot(korea_trend, aes(x = `Rok samobójstwa`, y = sredni_wsp)) +
+  geom_line(color = "#E69F00", size = 1.2) +
+  geom_point() +
+  theme_minimal() +
+  labs(
+    title = "Trend samobójstw: Korea Południowa",
+    x = "Rok",
+    y = "Współczynnik na 100 000 ludności"
+  )
+```
+
+Podczas gdy ogólny trend dla Azji wykazuje tendencję spadkową, Korea Południowa stanowi wyraźny wyjątek, notując drastyczny wzrost wskaźników od lat 90.
+
+Korea Południowa wykazuje tendencję wyraźnie odbiegającą od średniej obserwowanej w Azji. Od lat 90 nastąpił tu gwałtowny wzrost wskaźnika samobójstw, często łączony z kryzysem finansowym z 1997 roku, który w XXI wieku osiągnął bardzo wysokie wartości. Przypadek ten ilustruje sytuację, w której dynamiczny rozwój gospodarczy nie tylko nie doprowadził do spadku liczby samobójstw, lecz wręcz korelował z ich nasileniem.
+
+## Litwa - kryzys lat 90. i powolna stabilizacja
+
+```{r}
+litwa_trend <- dane %>%
+  filter(Kraj == "Lithuania") %>%
+  group_by(`Rok samobójstwa`) %>%
+  summarise(sredni_wsp = mean(`Współczynnik zgonów na 100 000 ludności`, na.rm = TRUE))
+
+ggplot(litwa_trend, aes(x = `Rok samobójstwa`, y = sredni_wsp)) +
+  geom_line(color = "#CC79A7", size = 1.2) +
+  geom_point() +
+  theme_minimal() +
+  labs(
+    title = "Trend samobójstw: Litwa",
+    x = "Rok",
+    y = "Współczynnik na 100 000 ludności"
+  )
+```
+
+Trend Litwy wykazuje zgodność kierunkową z ogólnym wzorcem dla Europy (wzrost do połowy lat 90., a następnie spadek), jednak różni się skalą zjawiska. Podczas gdy średnia europejska zmieniała się łagodnie, Litwa po upadku ZSRR doświadczyła dużego skoku wskaźnika, osiągając wartości kilkukrotnie przewyższające średnią kontynentalną. Obecnie, podobnie jak reszta Europy, Litwa znajduje się w fazie spadkowej - efekt stabilizacji i wejścia do UE, jednak mimo tego pozytywnego trendu, jej wskaźniki wciąż pozostają wyższe niż europejska przeciętna.
+
+## Finlandia - wpływ polityki zdrowotnej w redukcji samobójstw
+
+```{r}
+finlandia_trend <- dane %>%
+  filter(Kraj == "Finland") %>%
+  group_by(`Rok samobójstwa`) %>%
+  summarise(sredni_wsp = mean(`Współczynnik zgonów na 100 000 ludności`, na.rm = TRUE))
+
+ggplot(finlandia_trend, aes(x = `Rok samobójstwa`, y = sredni_wsp)) +
+  geom_line(color = "#009E73", size = 1.2) +
+  geom_point() +
+  theme_minimal() +
+  labs(
+    title = "Trend samobójstw: Finlandia",
+    x = "Rok",
+    y = "Współczynnik na 100 000 ludności"
+  )
+```
+
+Analiza wykresu pokazuje wyraźny, niemal liniowy trend spadkowy utrzymujący się od lat 90. aż do 2020 roku. Zmiana ta jest bezpośrednio wiązana z wdrożeniem pierwszego na świecie kompleksowego narodowego programu zapobiegania samobójstwom. Przypadek Finlandii stanowi przekonujący dowód na to, że konsekwentnie realizowana polityka zdrowia publicznego może skutecznie odwracać długotrwałe, negatywne tendencje społeczne.
+
+## Wnioski
+
+Na podstawie analizy graficznej hipoteza 3 została potwierdzona.
+
+Oznacza to, że współczynnik samobójstw na 100 000 mieszkańców zmienia się w czasie, jednak kierunek i tempo tych zmian są istotnie zróżnicowane pomiędzy kontynentami.
+
+# Podsumowanie i wnioski końcowe
+
+Przeprowadzona analiza danych dotycząca samobójstw pozwoliła na wyciągnięcie wniosków w obszarach demografii, geografii oraz trendów czasowych:
+
+-   **Płeć:** Potwierdzono, że mężczyźni są grupą znacznie bardziej narażoną na ryzyko samobójstwa. Średni współczynnik dla mężczyzn jest ponad trzykrotnie wyższy niż u kobiet. Statystyki te są zgodne z globalnymi trendami WHO.
+
+-   **Wiek:** Hipoteza o najwyższym wskaźniku w grupie 45-54 lata została potwierdzona w skali globalnej. Jednak analiza post-hoc wykazała, że różnice między tą grupą a innymi przedziałami wiekowymi (poza grupą 5-14 lat) nie są statystycznie istotne. Ponadto trend ten nie jest uniwersalny dla wszystkich krajów - w niektórych najwyższe wskaźniki dotyczą grupy 25-34 lata.
+
+-   **Regiony wysokiego ryzyka:** Najwyższe wskaźniki wśród mężczyzn odnotowano w Europie Wschodniej. W przypadku kobiet wysokie wskaźniki występują zarówno w Europie, jak i w krajach azjatyckich, co sugeruje silny wpływ uwarunkowań społeczno-kulturowych.
+
+-   **Zmiany w czasie:** Potwierdzono, że trendy samobójstw różnią się w zależności od kontynentu.
+
+**Potwierdzenie hipotez:** Hipotezy 1 oraz 3 zostały w pełni potwierdzone. Hipoteza 2 została potwierdzona tylko częściowo.
